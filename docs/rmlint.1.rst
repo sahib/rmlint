@@ -718,7 +718,8 @@ FORMATTERS
 
     Default is ``remove``.
 
-  * *link*: Shortcut for ``-c sh:handler=clone,reflink,hardlink,symlink``.
+  * *clone*: Shortcut for ``-c sh:handler=clone,reflink,hardlink,symlink``.
+  * *link* or *reflink*: Shortcut for ``-c sh:handler=reflink,hardlink,symlink``.
     Use this if you are on a reflink-capable system.
   * *hardlink*: Shortcut for ``-c sh:handler=hardlink,symlink``.
     Use this if you want to hardlink files, but want to fallback
