@@ -154,7 +154,7 @@ Dupe finders ``rdfind`` and ``dupd`` can also be tricked with the right combinat
 *Solution:*
 
 For a duplicate finder to be able to find hardlinked duplicates, without also inadvertently
-identifying a file as a duplicate or itself, a more sophisticated test is required.  Path
+identifying a file as a duplicate of itself, a more sophisticated test is required.  Path
 doubles will always have:
 
 - matching device and inode.
