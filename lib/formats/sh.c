@@ -61,7 +61,7 @@ static const char SH_SCRIPT_TEMPLATE_FOOT[] =
     "    printf \"${COL_BLUE}Done!${COL_RESET}\\n\"\n"
     "fi\n"
     "\n"
-    "if [ -z \"$DO_REMOVE\" ] && [ -z \"$DO_DRY_RUN\" ]\n"
+    "if [ -z \"$DO_REMOVE\" ] && [ -z \"$DO_DRY_RUN\" ] && [ -z \"$HAS_ERRORS\" ]\n"
     "then\n"
     "  printf \"Deleting script %%s\\n\" \"$0\"\n"
     "  %s -- '%s';\n"

@@ -48,6 +48,9 @@ DO_IGNORE_ERRORS=
 # Mark deliberate exit
 CLEAN_EXIT=
 
+# Mark failed commands
+HAS_ERRORS=
+
 # Tempfiles for saving timestamps
 STAMPFILE=
 STAMPFILE2=
@@ -79,6 +82,11 @@ exit_cleanup() {
 trap exit_cleanup EXIT
 trap 'CLEAN_EXIT=true; exit' INT TERM
 
+fail() {
+    HAS_ERRORS=true
+    return 1
+}
+
 print_progress_prefix() {
     if [ -n "$DO_SHOW_PROGRESS" ]; then
         PROGRESS_PERC=0
@@ -99,7 +107,7 @@ handle_emptyfile() {
     print_progress_prefix
     printf "${COL_GREEN}Deleting empty file:${COL_RESET} %%s\n" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        rm -f "$1"
+        rm -f "$1" || fail || return 1
     fi
 }
 
@@ -107,7 +115,7 @@ handle_emptydir() {
     print_progress_prefix
     printf "${COL_GREEN}Deleting empty directory:${COL_RESET} %%s\n" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        rmdir "$1"
+        rmdir "$1" || fail || return 1
     fi
 }
 
@@ -115,7 +123,7 @@ handle_bad_symlink() {
     print_progress_prefix
     printf "${COL_GREEN} Deleting symlink pointing nowhere:${COL_RESET} %%s\n" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        rm -f "$1"
+        rm -f "$1" || fail || return 1
     fi
 }
 
@@ -123,8 +131,10 @@ handle_unstripped_binary() {
     print_progress_prefix
     printf "${COL_GREEN} Stripping debug symbols of:${COL_RESET} %%s\n" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        strip -s "$1" ||
+        strip -s "$1" || {
+            HAS_ERRORS=true
             printf '%%s\n' "${COL_RED}^^^^^^ Error: strip failed - skipped.${COL_RESET}" >&2
+        }
     fi
 }
 
@@ -132,8 +142,10 @@ handle_bad_user_id() {
     print_progress_prefix
     printf "${COL_GREEN}chown %%s${COL_RESET} %%s\n" "$USER" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        chown -- "$USER" "$1" ||
+        chown -- "$USER" "$1" || {
+            HAS_ERRORS=true
             printf '%%s\n' "${COL_RED}^^^^^^ Error: chown failed - skipped.${COL_RESET}" >&2
+        }
     fi
 }
 
@@ -141,8 +153,10 @@ handle_bad_group_id() {
     print_progress_prefix
     printf "${COL_GREEN}chgrp %%s${COL_RESET} %%s\n" "$GROUP" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        chgrp -- "$GROUP" "$1" ||
+        chgrp -- "$GROUP" "$1" || {
+            HAS_ERRORS=true
             printf '%%s\n' "${COL_RED}^^^^^^ Error: chgrp failed - skipped.${COL_RESET}" >&2
+        }
     fi
 }
 
@@ -150,8 +164,10 @@ handle_bad_user_and_group_id() {
     print_progress_prefix
     printf "${COL_GREEN}chown %%s:%%s${COL_RESET} %%s\n" "$USER" "$GROUP" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
-        chown -- "$USER:$GROUP" "$1" ||
+        chown -- "$USER:$GROUP" "$1" || {
+            HAS_ERRORS=true
             printf '%%s\n' "${COL_RED}^^^^^^ Error: chown failed - skipped.${COL_RESET}" >&2
+        }
     fi
 }
 
@@ -172,17 +188,20 @@ check_for_equality() {
 original_check() {
     if [ ! -e "$2" ]; then
         printf '%%s\n' "${COL_RED}^^^^^^ Error: original has disappeared - cancelling...${COL_RESET}"
+        HAS_ERRORS=true
         return 1
     fi
 
     if [ ! -e "$1" ]; then
         printf '%%s\n' "${COL_RED}^^^^^^ Error: duplicate has disappeared - cancelling...${COL_RESET}"
+        HAS_ERRORS=true
         return 1
     fi
 
     # Check they are not the exact same file (hardlinks allowed):
     if [ "$1" = "$2" ]; then
         printf '%%s\n' "${COL_RED}^^^^^^ Error: original and duplicate point to the *same* path - cancelling...${COL_RESET}"
+        HAS_ERRORS=true
         return 1
     fi
 
@@ -192,6 +211,7 @@ original_check() {
     else
         if ! check_for_equality "$1" "$2"; then
             printf '%%s\n' "${COL_RED}^^^^^^ Error: files no longer identical - cancelling...${COL_RESET}"
+            HAS_ERRORS=true
             return 1
         fi
     fi
@@ -203,15 +223,18 @@ cp_symlink() {
     if original_check "$1" "$2"; then
         if [ -z "$DO_DRY_RUN" ]; then
             # replace duplicate with symlink
-            mv -- "$1" "$1.temp"
+            mv -- "$1" "$1.temp" || fail || return 1
             if ln -s "$2" "$1"; then
                 # make the symlink's mtime the same as the original
                 # XXX: -h is not POSIX
-                touch -mr "$2" -h "$1" ||
+                touch -mr "$2" -h "$1" || {
+                    HAS_ERRORS=true
                     printf '%%s\n' "${COL_RED}^^^^^^ Error: could not preserve mtime.${COL_RESET}" >&2
-                rm -rf -- "$1.temp"
+                }
+                rm -rf -- "$1.temp" || fail || return 1
             else
                # Failed to link file, move back:
+                HAS_ERRORS=true
                 mv -- "$1.temp" "$1"
                 printf '%%s\n' "${COL_RED}^^^^^^ Error: could not symlink.${COL_RESET}" >&2
                 return 1
@@ -232,11 +255,12 @@ cp_hardlink() {
     if original_check "$1" "$2"; then
         if [ -z "$DO_DRY_RUN" ]; then
             # replace duplicate with hardlink
-            mv -- "$1" "$1.temp"
+            mv -- "$1" "$1.temp" || fail || return 1
             if ln "$2" "$1"; then
-                rm -rf -- "$1.temp"
+                rm -rf -- "$1.temp" || fail || return 1
             else
                # Failed to link file, move back:
+                HAS_ERRORS=true
                 mv -- "$1.temp" "$1"
                 printf '%%s\n' "${COL_RED}^^^^^^ Error: could not hardlink.${COL_RESET}" >&2
                 return 1
@@ -257,14 +281,14 @@ cp_reflink() {
     if original_check "$1" "$2"; then
         if [ -z "$DO_DRY_RUN" ]; then
             if [ -z "$STAMPFILE2" ]; then
-                STAMPFILE2=$(mktemp "${TMPDIR:-/tmp}/rmlint.stamp.XXXXXXXX")
+                STAMPFILE2=$(mktemp "${TMPDIR:-/tmp}/rmlint.stamp.XXXXXXXX") || fail || return 1
             fi
-            touch -mr "$1" -- "$STAMPFILE2"
+            touch -mr "$1" -- "$STAMPFILE2" || fail || return 1
             if [ -d "$1" ]; then
-                rm -rf -- "$1"
+                rm -rf -- "$1" || fail || return 1
             fi
-            cp --archive --reflink=always -- "$2" "$1"
-            touch -mr "$STAMPFILE2" -- "$1"
+            cp --archive --reflink=always -- "$2" "$1" || fail || return 1
+            touch -mr "$STAMPFILE2" -- "$1" || fail || return 1
         fi
     fi
 }
@@ -276,9 +300,9 @@ clone() {
     printf "${COL_YELLOW}Cloning to: ${COL_RESET}%%s\n" "$1"
     if [ -z "$DO_DRY_RUN" ]; then
         if [ -n "$DO_CLONE_READONLY" ]; then
-            $SUDO_COMMAND "$RMLINT_BINARY" --dedupe %s --readonly -- "$2" "$1"
+            $SUDO_COMMAND "$RMLINT_BINARY" --dedupe %s --readonly -- "$2" "$1" || fail || return 1
         else
-            "$RMLINT_BINARY" --dedupe %s -- "$2" "$1"
+            "$RMLINT_BINARY" --dedupe %s -- "$2" "$1" || fail || return 1
         fi
     fi
 }
@@ -309,16 +333,16 @@ remove_cmd() {
     if original_check "$1" "$2"; then
         if [ -z "$DO_DRY_RUN" ]; then
             if [ -n "$DO_KEEP_DIR_TIMESTAMPS" ]; then
-                touch -r "$(dirname "$1")" -- "$STAMPFILE"
+                touch -r "$(dirname "$1")" -- "$STAMPFILE" || fail || return 1
             fi
             if [ -n "$DO_ASK_BEFORE_DELETE" ]; then
-              rm -ri -- "$1"
+              rm -ri -- "$1" || fail || return 1
             else
-              rm -rf -- "$1"
+              rm -rf -- "$1" || fail || return 1
             fi
             if [ -n "$DO_KEEP_DIR_TIMESTAMPS" ]; then
                 # Swap back old directory timestamp:
-                touch -r "$STAMPFILE" -- "$(dirname "$1")"
+                touch -r "$STAMPFILE" -- "$(dirname "$1")" || fail || return 1
             fi
 
             if [ -n "$DO_DELETE_EMPTY_DIRS" ]; then
@@ -326,7 +350,7 @@ remove_cmd() {
                 while [ -z "$(ls -A -- "$DIR")" ]; do
                     print_progress_prefix 0
                     printf "${COL_GREEN}Deleting resulting empty dir: ${COL_RESET}%%s\n" "$DIR"
-                    rmdir -- "$DIR" || break
+                    rmdir -- "$DIR" || { HAS_ERRORS=true; break; }
                     DIR=$(dirname "$DIR")
                 done
             fi
