@@ -15,6 +15,7 @@ from tests.utils import (
     get_testdir,
     pattern_count,
     run_rmlint,
+    runs_as_root,
 )
 
 
@@ -292,6 +293,26 @@ def test_skip_hardlinks(tm_opt):
     counts = pattern_count(sh_path, ["^cp_hardlink +'", "^skip_hardlink +'"])
     assert counts[0] == 0
     assert counts[1] == 1
+
+
+@pytest.mark.skipif(runs_as_root(), reason="root ignores read-only directory permissions")
+def test_failed_delete_keeps_script(shell):
+    create_file('xxx', 'ro/a')
+    create_file('xxx', 'ro/b')
+
+    sh_path = os.path.join(get_testdir(), 'rmlint.sh')
+    run_rmlint(f'-S a -o sh:{shlex.quote(sh_path)}')
+
+    ro_dir = os.path.join(get_testdir(), 'ro')
+    os.chmod(ro_dir, 0o555)
+    try:
+        run_shell_script(shell, sh_path, "-d", "-f")
+    finally:
+        os.chmod(ro_dir, 0o755)
+
+    assert os.path.exists(os.path.join(ro_dir, 'a'))
+    assert os.path.exists(os.path.join(ro_dir, 'b'))
+    assert os.path.exists(sh_path)
 
 
 def test_binary_path_from_path_lookup():
