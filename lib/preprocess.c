@@ -282,7 +282,8 @@ void rm_preprocess(RmSession *session) {
     RmFileTables *tables = session->tables;
     GQueue *all_files = tables->all_files;
 
-    session->total_filtered_files = session->total_files;
+    /* Traversed folders are in all_files too, but not in total_files */
+    session->total_filtered_files = session->total_files + session->traversed_folders;
 
     /* remove path doubles and samefiles */
     guint removed = rm_pp_remove_path_doubles(session, all_files);

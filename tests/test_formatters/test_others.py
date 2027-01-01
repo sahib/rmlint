@@ -1,5 +1,13 @@
+import errno
+import fcntl
 import os
+import pty
+import re
+import select
+import struct
 import subprocess
+import termios
+import time
 
 from tests.utils import RMLINT_BINARY, create_file, get_testdir, run_rmlint
 
@@ -36,6 +44,46 @@ def test_just_call_it():
             pass
         else:
             assert False
+
+
+def test_progressbar_preprocessing_count():
+    create_file('foo', 'a/foo')
+
+    master, slave = pty.openpty()
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 120, 0, 0))
+    try:
+        proc = subprocess.Popen(
+            [RMLINT_BINARY, '-o', 'progressbar', '-o', 'summary',
+             '-T', 'df', '-s', '1G', 'a'],
+            cwd=get_testdir(), stdin=slave, stdout=slave, stderr=slave,
+        )
+    finally:
+        os.close(slave)
+
+    output = bytearray()
+    deadline = time.monotonic() + 10
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([master], [], [], remaining)[0]:
+                proc.kill()
+                raise TimeoutError('rmlint did not finish')
+            try:
+                chunk = os.read(master, 4096)
+            except OSError as ex:
+                if ex.errno == errno.EIO:
+                    break
+                raise
+            if not chunk:
+                break
+            output.extend(chunk)
+    finally:
+        os.close(master)
+
+    assert proc.wait(timeout=10) == 0
+    text = re.sub(rb'\x1b\[[0-9;]*m', b'', bytes(output)).decode()
+    counts = re.findall(r'reduces files to (\d+)', text)
+    assert counts and set(counts) == {'0'}
 
 
 def test_fdups_and_traversed_dirs_in_summary():
