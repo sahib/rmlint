@@ -142,6 +142,28 @@ def test_xattr_basic():
 
 
 @pytest.mark.usefixtures("needs_xattr_fs")
+def test_xattr_does_not_cache_partial_checksum():
+    """Regression test for GitHub issue #848."""
+    payload = b'\0' * (1024 * 1024)
+    files = {
+        '1/a': payload + b'A',
+        '2/b': payload + b'B',
+        '1/x': b'X' + payload,
+        '2/y': b'Y' + payload,
+    }
+    for name, content in files.items():
+        path = os.path.join(get_testdir(), name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'wb') as handle:
+            handle.write(content)
+
+    run_rmlint_once('--xattr', '1', use_default_dir=False)
+    run_rmlint_once('--xattr', '2', use_default_dir=False)
+    _, *data, _ = run_rmlint_once('--xattr', '1', '2', use_default_dir=False)
+    assert not any(entry['type'] == 'duplicate_file' for entry in data)
+
+
+@pytest.mark.usefixtures("needs_xattr_fs")
 @pytest.mark.parametrize("algorithm", tuple(CKSUM_ALGOS))
 def test_xattr_write_checksum(algorithm):
     """Check xattr cache with different algorithms."""
