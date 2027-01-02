@@ -417,6 +417,25 @@ def test_keepall_tagged():
     assert footer['duplicate_sets'] == 0
 
 
+def test_duplicate_count_with_kept_originals():
+    """Regression test for GitHub issue #461."""
+    create_file('testtest\n', 'test/file1')
+    create_file('testtest\n', 'test/file2')
+    create_file('testtest\n', 'test1/file1')
+    create_file('testtest\n', 'test1/file2')
+    create_file('test\n', 'test1/file3')
+
+    t = get_testdir()
+    _, *data, footer = run_rmlint(
+        f'-mkT dd {t}/test1 // {t}/test',
+        use_default_dir=False
+    )
+
+    assert data == []
+    assert footer['duplicates'] == 0
+    assert footer['duplicate_sets'] == 0
+
+
 def test_equal_content_different_layout():
     # Different duplicates in different subdirs.
     create_file('xxx', "tree-a/sub2/x")
