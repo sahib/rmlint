@@ -222,7 +222,8 @@ static bool rm_tm_count_files(RmTrie *count_tree, const RmCfg *const cfg) {
         if(ent->fts_info == FTS_NS) {
             RmStat stat_buf;
             if(rm_sys_stat(ent->fts_path, &stat_buf) == -1) {
-                rm_log_perror("stat(2) failed");
+                rm_log_debug_line("cannot stat %s during treemerge: %s",
+                                  ent->fts_path, g_strerror(errno));
                 continue;
             } else {
                 /* Must be a large file (or followed link to it) */

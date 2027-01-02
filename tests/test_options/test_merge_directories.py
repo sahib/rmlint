@@ -1,9 +1,11 @@
 import os
+import subprocess
 
 import pytest
 
 from tests.utils import (
     CKSUM_TYPES,
+    RMLINT_BINARY,
     bind_mount_a_b,
     create_file,
     create_link,
@@ -173,6 +175,29 @@ def test_dirs_with_empty_files_only():
     assert data[0]['type'] == "emptyfile"
     assert data[1]['path'].endswith('b/empty')
     assert data[1]['type'] == "emptyfile"
+
+
+def test_inaccessible_directory():
+    """Regression test for GitHub issue #631."""
+    if runs_as_root():
+        pytest.skip("root can access the directory regardless of permissions")
+
+    create_file('x', 'test2/test3')
+    path = os.path.join(get_testdir(), 'test2')
+    os.chmod(path, 0o600)
+    try:
+        result = subprocess.run(
+            [RMLINT_BINARY, '-D'],
+            cwd=get_testdir(),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    finally:
+        os.chmod(path, 0o700)
+
+    assert result.returncode == 0
+    assert 'ERROR' not in result.stderr
 
 
 def create_nested(root, letters):
