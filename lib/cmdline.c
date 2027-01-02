@@ -186,7 +186,6 @@ static gboolean rm_cmd_parse_xattr(_UNUSED const char *option_name,
     session->cfg->write_cksum_to_xattr = true;
     session->cfg->read_cksum_from_xattr = true;
     session->cfg->clear_xattr_fields = false;
-    session->cfg->write_unfinished = true;
     return true;
 }
 
