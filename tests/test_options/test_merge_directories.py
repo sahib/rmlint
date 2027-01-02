@@ -175,6 +175,23 @@ def test_dirs_with_empty_files_only():
     assert data[1]['type'] == "emptyfile"
 
 
+def test_dirs_with_empty_and_nonempty_files():
+    """Regression test for GitHub issue #751."""
+    create_file('xxx', 'a/f')
+    create_file('xxx', 'b/f')
+    create_file('', 'a/empty')
+    create_file('', 'b/empty')
+
+    _, *data, _ = run_rmlint('-T minimaldirs -S a')
+    data = filter_part_of_directory(data)
+
+    assert len(data) == 2
+    assert data[0]['type'] == 'duplicate_dir'
+    assert data[0]['path'].endswith('a')
+    assert data[1]['type'] == 'duplicate_dir'
+    assert data[1]['path'].endswith('b')
+
+
 def create_nested(root, letters):
     summed = []
     for letter in letters:

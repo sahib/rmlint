@@ -243,16 +243,19 @@ static bool rm_tm_count_files(RmTrie *count_tree, const RmCfg *const cfg) {
         case FTS_SL:
         case FTS_NS:
         case FTS_SLNONE:
-        case FTS_DEFAULT:
-            /* Save this path as countable file, but only if we consider empty files */
-            if(!(cfg->find_emptyfiles) || ent->fts_statp->st_size > 0) {
+        case FTS_DEFAULT: {
+            /* Only count files that traversal passes on to the shredder. */
+            RmOff file_size = ent->fts_statp->st_size;
+            if(!(cfg->find_emptyfiles && file_size == 0) &&
+               (!cfg->limits_specified ||
+                ((cfg->minsize <= file_size) && (file_size <= cfg->maxsize)))) {
                 if(!(cfg->follow_symlinks && ent->fts_info == FTS_SL)) {
                     RmNode *node = rm_trie_insert(&file_tree, ent->fts_path,
                             ent->fts_statp->st_dev, ent->fts_statp->st_ino);
                     node->data = GINT_TO_POINTER(false);
                 }
             }
-            break;
+        } break;
         case FTS_D:
         case FTS_DNR:
         case FTS_DOT:
